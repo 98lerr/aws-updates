@@ -24,8 +24,10 @@ python3 aws_updates_summary_improved.py
 
 ### 必要な依存関係のインストール
 
+GitHub Actions では Python 3.13 を使用しています。
+
 ```bash
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 ```
 
 ## 出力
@@ -36,7 +38,7 @@ pip install -r requirements.txt
 ## テスト実行
 
 ```bash
-python3 test_aws_updates_summary_improved.py
+python3 -m unittest -v test_aws_updates_summary_improved test_aws_updates_summary_improved_spec test_aws_blog_summary
 ```
 
 ## ファイル構成

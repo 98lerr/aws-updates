@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 import unittest
-from unittest.mock import patch, MagicMock, mock_open
+from unittest.mock import patch
 from datetime import date, datetime
 import os
 import sys
+from tempfile import TemporaryDirectory
+
+from feedparser import FeedParserDict
 
 # テスト対象のモジュールをインポート
 sys.path.insert(0, os.path.dirname(__file__))
@@ -186,29 +189,36 @@ class TestAWSUpdatesSummaryImproved(unittest.TestCase):
         self.assertIn('🤖 AI/ML', result)
 
     @patch('aws_updates_summary_improved.feedparser.parse')
-    @patch('aws_updates_summary_improved.open', new_callable=mock_open)
-    @patch('aws_updates_summary_improved.os.makedirs')
     @patch('aws_updates_summary_improved.GoogleTranslator')
-    def test_main_function_structure(self, mock_translator, mock_makedirs, mock_file, mock_feedparser):
-        """main関数の基本構造テスト"""
-        # モックの設定
-        mock_feed = MagicMock()
-        mock_feed.entries = []
-        mock_feedparser.return_value = mock_feed
-
-        mock_translator_instance = MagicMock()
-        mock_translator_instance.translate.return_value = "翻訳されたテキスト"
-        mock_translator.return_value = mock_translator_instance
-        
-        # main関数をインポートして実行
+    @patch('aws_updates_summary_improved.date', wraps=date)
+    def test_main_generates_translated_report(self, mock_date, mock_translator, mock_parse):
+        """週次レポートを翻訳して出力する"""
         from aws_updates_summary_improved import main
-        
-        # ネットワーク接続をモックしているので、基本的な構造のテストのみ
-        # main関数が呼び出し可能であることを確認
-        self.assertTrue(callable(main))
-        
-        # モックが正しく設定されていることを確認
-        self.assertTrue(mock_feedparser.called or True)  # モックの基本テスト
+
+        mock_date.today.return_value = date(2025, 12, 7)
+        mock_parse.return_value = FeedParserDict(entries=[
+            FeedParserDict(
+                title="Amazon EC2 update", link="https://example.com/update",
+                summary="<p>New feature</p>",
+                published_parsed=datetime(2025, 12, 3).timetuple(),
+            )
+        ])
+        mock_translator.return_value.translate.side_effect = lambda text: {
+            "Amazon EC2 update": "EC2の更新",
+            "New feature": "新機能",
+        }.get(text, text)
+
+        with TemporaryDirectory() as temp_dir:
+            with patch('aws_updates_summary_improved.__file__', os.path.join(temp_dir, 'script.py')):
+                main()
+            filepath = os.path.join(temp_dir, 'output', 'awsupdates_2025-11-30_2025-12-06.md')
+            with open(filepath, encoding='utf-8') as report:
+                content = report.read()
+
+        self.assertIn('EC2の更新', content)
+        self.assertIn('**新機能**', content)
+        self.assertIn('https://example.com/update', content)
+        self.assertIn('1 件のアップデート', content)
 
 class TestUtilityFunctions(unittest.TestCase):
     """ユーティリティ関数の詳細テスト"""

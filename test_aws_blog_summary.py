@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 import unittest
-import json
 import asyncio
-from datetime import datetime, timedelta, date
-from pathlib import Path
+from datetime import datetime, date
 from unittest.mock import Mock, patch, MagicMock
+from feedparser import FeedParserDict
 import aws_blog_summary
 
 class TestBlogSummary(unittest.TestCase):
@@ -57,17 +56,20 @@ class TestBlogSummary(unittest.TestCase):
     @patch('feedparser.parse')
     def test_fetch_blog_posts(self, mock_parse):
         """ブログ記事取得のテスト"""
-        mock_entry = Mock()
-        mock_entry.title = "Test Blog Post"
-        mock_entry.link = "https://example.com/blog"
-        mock_entry.summary = "Test summary"
-        mock_entry.published_parsed = datetime.now().timetuple()[:6]
+        mock_entry = FeedParserDict(
+            title="Test Blog Post",
+            link="https://example.com/blog",
+            summary="Test summary",
+            published_parsed=datetime(2025, 12, 3).timetuple(),
+        )
         
         mock_feed = Mock()
         mock_feed.entries = [mock_entry]
         mock_parse.return_value = mock_feed
         
-        posts = aws_blog_summary.fetch_blog_posts("https://example.com/feed/", days=7)
+        posts = aws_blog_summary.fetch_blog_posts(
+            "https://example.com/feed/", date(2025, 11, 30), date(2025, 12, 6)
+        )
         
         self.assertEqual(len(posts), 1)
         self.assertEqual(posts[0]['title'], "Test Blog Post")
@@ -77,23 +79,22 @@ class TestBlogSummary(unittest.TestCase):
     @patch('feedparser.parse')
     def test_fetch_blog_posts_date_filter(self, mock_parse):
         """日付フィルタリングのテスト"""
-        old_entry = Mock()
-        old_entry.title = "Old Post"
-        old_entry.link = "https://example.com/old"
-        old_entry.summary = "Old summary"
-        old_entry.published_parsed = (datetime.now() - timedelta(days=10)).timetuple()[:6]
-        
-        recent_entry = Mock()
-        recent_entry.title = "Recent Post"
-        recent_entry.link = "https://example.com/recent"
-        recent_entry.summary = "Recent summary"
-        recent_entry.published_parsed = (datetime.now() - timedelta(days=3)).timetuple()[:6]
+        old_entry = FeedParserDict(
+            title="Old Post", link="https://example.com/old", summary="Old summary",
+            published_parsed=datetime(2025, 11, 29).timetuple(),
+        )
+        recent_entry = FeedParserDict(
+            title="Recent Post", link="https://example.com/recent", summary="Recent summary",
+            published_parsed=datetime(2025, 12, 6).timetuple(),
+        )
         
         mock_feed = Mock()
         mock_feed.entries = [old_entry, recent_entry]
         mock_parse.return_value = mock_feed
         
-        posts = aws_blog_summary.fetch_blog_posts("https://example.com/feed/", days=7)
+        posts = aws_blog_summary.fetch_blog_posts(
+            "https://example.com/feed/", date(2025, 11, 30), date(2025, 12, 6)
+        )
         
         self.assertEqual(len(posts), 1)
         self.assertEqual(posts[0]['title'], "Recent Post")
@@ -153,6 +154,7 @@ class TestBlogSummary(unittest.TestCase):
             self.assertIn('テストブログ', markdown)
             self.assertIn('https://example.com', markdown)
             self.assertIn('2025-11-20', markdown)
+            self.assertIn('翻訳済み', markdown)
         
         asyncio.run(run_test())
     
